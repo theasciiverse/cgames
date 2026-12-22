@@ -108,7 +108,8 @@ Brian Raiter's own file, unchanged.
   README-cgames), its man page, and for csokoban LEVELS.txt.
 - `.github/workflows/release.yml`: static musl Linux (Alpine, x86-64 and
   ARM64), macOS (Intel and Apple silicon, system ncurses) and Windows
-  x86-64 (MinGW, PDCurses 3.9 wincon, wide and UTF-8), on our tags
+  x86-64 (MinGW-w64) and ARM64 (llvm-mingw 20261202, since 2.2b-av.3),
+  both against PDCurses 3.9 wincon, wide and UTF-8, on our tags
   (`*-av.*`).
 - `asciiverse/record/` records the previews: `record.sh` runs a game
   under asciinema in a 100x30 tmux pane while its driver plays, then

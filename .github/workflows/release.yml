@@ -7,9 +7,9 @@
 # Built by asciiverse/Makefile with each game's curses interface. Linux
 # builds run in Alpine and link ncurses statically, so the binaries carry
 # the -musl triple av looks for first and need nothing on the player's
-# machine. macOS links the system ncurses. Windows is cross-built with
-# MinGW against PDCurses (wincon, wide and UTF-8, with the ncurses mouse
-# calls).
+# machine. macOS links the system ncurses. Windows is cross-built against
+# PDCurses (wincon, wide and UTF-8, with the ncurses mouse calls): x64 with
+# MinGW-w64, ARM64 with llvm-mingw.
 
 name: release
 
@@ -63,7 +63,9 @@ jobs:
         include:
           - { target: x86_64-apple-darwin, arch: x86_64 }
           - { target: aarch64-apple-darwin, arch: arm64 }
-    runs-on: macos-15
+    # Intel runner for both: the arm64 ones were often not available,
+    # and -arch builds either architecture there
+    runs-on: macos-15-intel
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
@@ -85,10 +87,20 @@ jobs:
           path: dist/*
 
   windows:
+    # cross-built on Linux: apt's MinGW-w64 for x64, llvm-mingw (pinned) for
+    # ARM64
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-pc-windows-gnu, cross: x86_64-w64-mingw32 }
+          - { target: aarch64-pc-windows-gnu, cross: aarch64-w64-mingw32 }
     runs-on: ubuntu-24.04
     env:
-      TARGET: x86_64-pc-windows-gnu
-      CROSS: x86_64-w64-mingw32
+      TARGET: ${{ matrix.target }}
+      CROSS: ${{ matrix.cross }}
+      LLVM_MINGW: llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64
+      LLVM_MINGW_SHA256: a6e2251b0e80035795726afe6b8f5be7c095826ff28434188ce18c4b82f0802b
     steps:
       - uses: actions/checkout@v4
         with:
@@ -97,7 +109,17 @@ jobs:
       - name: Build PDCurses
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq gcc-mingw-w64-x86-64 zip
+          sudo apt-get install -y -qq zip
+          if [ "$CROSS" = x86_64-w64-mingw32 ]; then
+            sudo apt-get install -y -qq gcc-mingw-w64-x86-64
+          else
+            curl -fsSL -o "$RUNNER_TEMP/llvm-mingw.tar.xz" \
+              "https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/$LLVM_MINGW.tar.xz"
+            echo "$LLVM_MINGW_SHA256  $RUNNER_TEMP/llvm-mingw.tar.xz" | sha256sum -c
+            tar -xJf "$RUNNER_TEMP/llvm-mingw.tar.xz" -C "$RUNNER_TEMP"
+            export PATH="$RUNNER_TEMP/$LLVM_MINGW/bin:$PATH"
+            echo "$RUNNER_TEMP/$LLVM_MINGW/bin" >> "$GITHUB_PATH"
+          fi
           curl -sL "https://github.com/wmcbrine/PDCurses/archive/refs/tags/$PDCURSES_VERSION.tar.gz" | tar xz -C "$RUNNER_TEMP"
           make -C "$RUNNER_TEMP/PDCurses-$PDCURSES_VERSION/wincon" CC=$CROSS-gcc AR=$CROSS-ar WIDE=Y UTF8=Y pdcurses.a
 
